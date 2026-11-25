@@ -26,9 +26,8 @@ const FALL: Front = { speed: 16, trail: 4, jitter: 5 };
 const RING: Front = { speed: 40, trail: 7, jitter: 3 };
 
 
-export type RevealShape =
-    | { kind: 'fall' }
-    | { kind: 'ring'; x: number; y: number; aspect: number };  // centre in buffer cells; cell width / height
+type RingShape = { kind: 'ring'; x: number; y: number; aspect: number };  // centre in buffer cells; cell width / height
+export type RevealShape = { kind: 'fall' } | RingShape;
 
 export interface Reveal { start: number; seed: number; shape: RevealShape; hide?: boolean }
 
@@ -54,9 +53,34 @@ function distance(rv: Reveal, x: number, y: number, r: CellRect) {
     const f = front(rv);
     const s = rv.shape;
     if (s.kind === 'fall') return (y - r.row) + hash(x - r.col, rv.seed, 11) * f.jitter;
+    return ringDistance(s, rv.seed, x, y);
+}
+
+function ringDistance(s: RingShape, seed: number, x: number, y: number) {
     const dx = (x + 0.5 - s.x) * s.aspect, dy = y + 0.5 - s.y;
-    const wobble = ringNoise(Math.atan2(dy, dx) / (2 * Math.PI), rv.seed) * (1 - GRAIN) + hash(x, y, rv.seed) * GRAIN;
-    return Math.sqrt(dx * dx + dy * dy) + wobble * f.jitter;
+    const wobble = ringNoise(Math.atan2(dy, dx) / (2 * Math.PI), seed) * (1 - GRAIN) + hash(x, y, seed) * GRAIN;
+    return Math.sqrt(dx * dx + dy * dy) + wobble * RING.jitter;
+}
+
+// A ring's distances don't depend on the region or the time, so they're
+// worked out once per buffer cell and shared by every region it passes
+// through (they all share the one shape object).
+interface RingTable { cols: number; rows: number; seed: number; d: Float64Array }
+const ringTables = new WeakMap<RingShape, RingTable>();
+
+/** distance(), from the ring's table where the cell is inside a cols x rows buffer. */
+function distanceIn(rv: Reveal, x: number, y: number, r: CellRect, cols: number, rows: number) {
+    const s = rv.shape;
+    if (s.kind === 'fall' || x < 0 || y < 0 || x >= cols || y >= rows) return distance(rv, x, y, r);
+    let t = ringTables.get(s);
+    if (!t || t.cols !== cols || t.rows !== rows || t.seed !== rv.seed) {
+        const d = new Float64Array(cols * rows);
+        for (let yy = 0; yy < rows; yy++) {
+            for (let xx = 0; xx < cols; xx++) d[yy * cols + xx] = ringDistance(s, rv.seed, xx, yy);
+        }
+        ringTables.set(s, (t = { cols, rows, seed: rv.seed, d }));
+    }
+    return t.d[y * cols + x];
 }
 
 /** The furthest any cell of the rect is from where the front starts, in rows. */
@@ -84,13 +108,13 @@ export function revealDone(rv: Reveal, r: CellRect, t: number) {
  * How far the front is past a cell, 0 (not reached) to 1 (its trail has
  * gone by). For a fall, cells outside `r` count as its nearest cell.
  */
-export function revealPassed(rv: Reveal, x: number, y: number, r: CellRect, t: number) {
+export function revealPassed(rv: Reveal, x: number, y: number, r: CellRect, t: number, buf: CellBuffer) {
     const f = front(rv);
     if (rv.shape.kind === 'fall') {
         x = Math.max(r.col, Math.min(r.col + r.w - 1, x));
         y = Math.max(r.row, Math.min(r.row + r.h - 1, y));
     }
-    const e = t - rv.start - distance(rv, x, y, r) / f.speed;
+    const e = t - rv.start - distanceIn(rv, x, y, r, buf.cols, buf.rows) / f.speed;
     const k = Math.max(0, Math.min(1, e / (f.trail / f.speed)));
     return rv.hide ? 1 - k : k;
 }
@@ -107,7 +131,7 @@ export function applyReveal(buf: CellBuffer, snap: CellBuffer, r: CellRect, rv: 
     for (let y = r.row; y < r.row + r.h; y++) {
         for (let x = r.col; x < r.col + r.w; x++) {
             if (!buf.has(x, y)) continue;
-            const e = t - rv.start - distance(rv, x, y, r) / f.speed;
+            const e = t - rv.start - distanceIn(rv, x, y, r, buf.cols, buf.rows) / f.speed;
             const shown = rv.hide ? e < 0 : e >= trailTime;
             if (shown) continue;
             const i = y * buf.cols + x;
@@ -134,15 +158,18 @@ function trailCell(buf: CellBuffer, i: number, x: number, y: number, k: number, 
     if (buf.bg[i] === TRANSPARENT) buf.bg[i] = buf.ground;
 }
 
-/** Draws the front's band of digits across the whole screen, background included. */
-export function paintFront(buf: CellBuffer, rv: Reveal, t: number) {
+/**
+ * Draws the front's band of digits across the screen, background included:
+ * buffer rows `from` to `to` (the rest of the buffer is off screen).
+ */
+export function paintFront(buf: CellBuffer, rv: Reveal, t: number, from = 0, to = buf.rows) {
     const f = front(rv);
     const trailTime = f.trail / f.speed;
     const flick = Math.floor(t * 12);
     const all = { col: 0, row: 0, w: buf.cols, h: buf.rows };
-    for (let y = 0; y < buf.rows; y++) {
+    for (let y = Math.max(0, from); y < Math.min(buf.rows, to); y++) {
         for (let x = 0; x < buf.cols; x++) {
-            const e = t - rv.start - distance(rv, x, y, all) / f.speed;
+            const e = t - rv.start - distanceIn(rv, x, y, all, buf.cols, buf.rows) / f.speed;
             if (e >= 0 && e < trailTime) trailCell(buf, y * buf.cols + x, x, y, 1 - e / trailTime, flick + rv.seed);
         }
     }
@@ -157,6 +184,7 @@ export function revealClip(rv: Reveal, r: CellRect, m: Metrics, t: number) {
         const rows = Math.max(0, Math.min(r.h, Math.floor(done) + 1));
         return `inset(0 0 ${(r.h - rows) * m.ch}px 0)`;
     }
-    const radius = Math.max(0, done) * m.ch;
+    // Whole rows, so the style (and the text's repaint) changes once a row, not every frame.
+    const radius = Math.max(0, Math.floor(done)) * m.ch;
     return `circle(${radius}px at ${(s.x - r.col) * m.cw}px ${(s.y - r.row) * m.ch}px)`;
 }

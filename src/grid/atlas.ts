@@ -11,6 +11,13 @@ import { FONT_FAMILY, type Metrics } from './metrics';
 
 const ATLAS_SIZE = 2048;
 
+/**
+ * Slot flag (above the cell flags): the cell's background is baked into the
+ * slot, with `aux` as its color, so an opaque cell is one copy instead of a
+ * fill plus a copy.
+ */
+export const BAKED = 32;
+
 // Which arms a line character has: [up, right, down, left]
 const LINES: Record<string, number[]> = {
     '─': [0, 1, 0, 1], '│': [1, 0, 1, 0],
@@ -74,6 +81,10 @@ export class GlyphAtlas {
         ctx.beginPath();
         ctx.rect(x0, y0, w, h);
         ctx.clip();
+        if (flags & BAKED) {
+            ctx.fillStyle = '#' + aux.toString(16).padStart(6, '0');
+            ctx.fillRect(x0, y0, w, h);
+        }
         ctx.fillStyle = ctx.strokeStyle = color;
 
         // Lines sit on the same pixel column/row in every cell so they connect.

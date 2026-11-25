@@ -13,7 +13,7 @@
 // margin, and when scrolling nears either end it's moved (setAnchor) and
 // repainted. The back canvas doesn't scroll at all.
 
-import { BOLD, CellBuffer, parseColor } from './buffer';
+import { BOLD, CellBuffer, parseColor, TRANSPARENT } from './buffer';
 import { rainOn, reducedMotion } from './settings';
 import { P, paletteVersion } from './palette';
 import type { Metrics } from './metrics';
@@ -52,6 +52,8 @@ interface Region {
     reveal: Reveal | null;
     /** Darkens the rain around it, so it stands off the background. */
     shadow: boolean;
+    /** The clip-path last written, so it's only written when it changes. */
+    clip: string;
 }
 
 // Shadows: how far the rain is darkened around a region, in rows (columns
@@ -117,7 +119,7 @@ export class Scene {
         for (let n: HTMLElement | null = el; n; n = n.parentElement) depth++;
         const region: Region = {
             el, paint, depth, tx: 0, ty: 0, rect: null,
-            mirror: null, text: [], textDirty: mirror, reveal: null, shadow,
+            mirror: null, text: [], textDirty: mirror, reveal: null, shadow, clip: '',
         };
         if (mirror) {
             region.mirror = new MutationObserver(() => { region.textDirty = true; });
@@ -125,7 +127,7 @@ export class Scene {
         }
         if (this.ring && clock() < this.ring.end) {
             region.reveal = { ...this.ring.reveal };
-            el.style.clipPath = 'circle(0px at 0 0)';
+            setClip(region, 'circle(0px at 0 0)');
         }
         this.regions.push(region);
         this.regions.sort((a, b) => a.depth - b.depth);
@@ -159,7 +161,7 @@ export class Scene {
         const t = clock();
         ordered.forEach((r, i) => {
             r.reveal = { start: t + BOOT_DELAY + i * BOOT_STAGGER, seed: i * 17 + 1, shape: { kind: 'fall' } };
-            r.el.style.clipPath = 'inset(0 0 100% 0)';
+            setClip(r, 'inset(0 0 100% 0)');
         });
     }
 
@@ -187,7 +189,7 @@ export class Scene {
     frame(now = performance.now()) {
         const m = this.metrics;
         if (!m) return;
-        const dt = this.last ? Math.min(0.1, (now - this.last) / 1000) : 0;
+        const dt = this.last ? Math.max(0, Math.min(0.1, (now - this.last) / 1000)) : 0;
         this.last = now;
         const still = reducedMotion();
         const rain = rainOn();
@@ -232,19 +234,22 @@ export class Scene {
             // The HTML inside (text, links) only shows where the front has finished with it.
             if (done) {
                 r.reveal = null;
-                r.el.style.clipPath = '';
+                setClip(r, '');
             } else {
-                r.el.style.clipPath = revealClip(r.reveal, r.rect, m, t);
+                setClip(r, revealClip(r.reveal, r.rect, m, t));
             }
         }
 
         // The ring's band sweeps over everything, not just the components.
         if (this.ring) {
-            if (t < this.ring.end) paintFront(this.buf, this.ring.reveal, t);
+            // Only the rows on screen (plus one either side): the rest is off it.
+            const top = this.viewTop - this.row0;
+            if (t < this.ring.end) paintFront(this.buf, this.ring.reveal, t, top - 1, top + m.rows + 3);
             else this.ring = null;
         }
 
-        this.backRenderer.draw(this.back);
+        // The rain under solid cards can't be seen, so it isn't drawn.
+        this.backRenderer.draw(this.back, rain ? this.coverBack(m) : null);
         this.renderer.draw(this.buf);
     }
 
@@ -272,6 +277,8 @@ export class Scene {
         const shade = buf.shade;
         const aspect = m.cwDev / m.chDev;
         const reachX = Math.ceil(SHADOW_REACH / aspect);
+        const kernel = this.shadowKernel(aspect, reachX);
+        const kw = reachX + 1;
         for (const r of this.regions) {
             if (!r.shadow || !r.rect || r.reveal?.hide) continue;
             const { col, row, w, h } = r.rect;
@@ -279,11 +286,10 @@ export class Scene {
             for (let y = Math.max(0, row - SHADOW_REACH); y < Math.min(buf.rows, row + h + SHADOW_REACH); y++) {
                 const dy = y < row ? row - y : y >= row + h ? y - (row + h - 1) : 0;
                 for (let x = Math.max(0, col - reachX); x < Math.min(buf.cols, col + w + reachX); x++) {
-                    const dx = (x < col ? col - x : x >= col + w ? x - (col + w - 1) : 0) * aspect;
-                    const d = Math.hypot(dx, dy) / SHADOW_REACH;
-                    if (d >= 1) continue;
-                    let k = d === 0 ? 1 : SHADOW_DEPTH * Math.exp(-((d * SHADOW_FALLOFF) ** 2));
-                    if (rv) k *= revealPassed(rv, x, y, r.rect, t);
+                    const dx = x < col ? col - x : x >= col + w ? x - (col + w - 1) : 0;
+                    let k = kernel[dy * kw + dx];
+                    if (k < 0) continue;
+                    if (rv) k *= revealPassed(rv, x, y, r.rect, t, buf);
                     const i = y * buf.cols + x;
                     const prev = shade[i] / 255;
                     const both = 1 - (1 - prev) * (1 - k);
@@ -292,6 +298,62 @@ export class Scene {
                 }
             }
         }
+    }
+
+    /**
+     * The shadow's strength by distance from the region's edge: dy rows, dx
+     * columns (dy * (reachX + 1) + dx), -1 out of reach. Worked out once.
+     */
+    private kernel = new Float64Array(0);
+    private kernelAspect = NaN;
+    private shadowKernel(aspect: number, reachX: number) {
+        if (aspect === this.kernelAspect) return this.kernel;
+        const kw = reachX + 1;
+        const k = new Float64Array((SHADOW_REACH + 1) * kw);
+        for (let dy = 0; dy <= SHADOW_REACH; dy++) {
+            for (let dx = 0; dx <= reachX; dx++) {
+                const d = Math.hypot(dx * aspect, dy) / SHADOW_REACH;
+                k[dy * kw + dx] = d >= 1 ? -1 : d === 0 ? 1 : SHADOW_DEPTH * Math.exp(-((d * SHADOW_FALLOFF) ** 2));
+            }
+        }
+        this.kernelAspect = aspect;
+        return (this.kernel = k);
+    }
+
+    /**
+     * Which back cells are hidden under opaque front cells. The back is fixed
+     * to the screen and the front scrolls, so a back row usually straddles two
+     * front rows; it counts as hidden only if those, and the rows either side
+     * (the page may have scrolled a little further by the time this shows),
+     * are all opaque.
+     */
+    private cover = new Uint8Array(0);
+    private coverBack(m: Metrics) {
+        const { buf, back } = this;
+        if (this.cover.length !== back.size) this.cover = new Uint8Array(back.size);
+        const cover = this.cover;
+        const { chDev } = m;
+        const cols = back.cols, bg = buf.bg;
+        const scrollDev = (this.scroller?.scrollTop ?? 0) * m.dpr;
+        for (let b = 0; b < back.rows; b++) {
+            // Front rows on screen where back row b is (its top is one row above the grid's).
+            const k = (b - 1) * chDev + scrollDev;
+            const from = Math.floor(k / chDev) - this.row0 - 1;
+            const to = Math.ceil((k + chDev) / chDev) - this.row0;    // exclusive, plus one
+            const row = cover.subarray(b * cols, (b + 1) * cols);
+            if (from < 0 || to >= buf.rows) {
+                row.fill(0);
+                continue;
+            }
+            for (let x = 0; x < cols; x++) {
+                let hidden = 1;
+                for (let y = from; y <= to; y++) {
+                    if (bg[y * cols + x] === TRANSPARENT) { hidden = 0; break; }
+                }
+                row[x] = hidden;
+            }
+        }
+        return cover;
     }
 
     private snapshot(r: CellRect) {
@@ -346,6 +408,12 @@ export class Scene {
             r.rect = { col, row: row - this.row0, w, h };
         }
     }
+}
+
+function setClip(r: Region, clip: string) {
+    if (clip === r.clip) return;
+    r.clip = clip;
+    r.el.style.clipPath = clip;
 }
 
 /** Where each visible character of an element's text sits, in cells from its top-left. */
