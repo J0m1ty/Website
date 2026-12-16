@@ -268,8 +268,12 @@ function shimmer(x: number, y: number, time: number) {
 
 // ── Prompt: a pulsing line of text, e.g. "< click to enter >" ──
 
+const PULSE_STEPS = 24;
+
 export function paintPrompt(buf: CellBuffer, r: CellRect, label: string, time: number) {
-    const pulse = 0.5 + 0.5 * Math.sin(time * 3);
+    // In steps: a smooth pulse is a new color (so a new glyph in the atlas,
+    // drawn with fillText) for every character, every frame.
+    const pulse = Math.round((0.5 + 0.5 * Math.sin(time * 3)) * PULSE_STEPS) / PULSE_STEPS;
     const color = mix(P.promptLow, P.promptHigh, pulse);
     const len = [...label].length;
     const x0 = r.col + Math.floor((r.w - len) / 2);
