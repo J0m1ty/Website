@@ -48,25 +48,25 @@ export const LINKS: Link[][] = [
 // Newest start date first: the order once expanded.
 export const JOBS: Job[] = [
     {
-        title: 'Student Grader',
+        title: 'Undergraduate Research Assistant',
         employer: 'Rochester Institute of Technology',
-        when: 'Aug 2026 to present',
-        text: 'I grade coursework for Intro to Computer Science Theory (CSCI 262), always leaving detailed, constructive feedback and answering student emails quickly.',
+        when: 'Dec 2026 to present',
+        text: "I research automated feedback for finite automata with Dr. Ivona Bezakova and Dr. Edith Hemaspaandra, looking at minimal feedback and how partial credit affects learning. Right now I'm exploring recordings of group work to assign individual credit, and setting up servers at RIT to host our own instance of AFCT for the coming year.",
     },
     {
-        title: 'Software Engineering Intern',
+        title: 'Embedded Software Engineering Intern',
         employer: 'Lockheed Martin',
         when: 'May 2026 to Dec 2026',
-        text: 'I proposed a standard architecture for telemetry tools at Missiles and Fire Control, then moved legacy C++ tools onto it with Python and React, checked with hardware-in-the-loop tests. I also built CI/CD pipelines that took test coverage from zero to 90% and cut runtime by over 60%.',
+        text: 'I proposed a standard architecture for telemetry tools at Missiles and Fire Control, then moved legacy C++ tools onto it with Python and React, checked with hardware-in-the-loop tests. I also built CI/CD pipelines that took test coverage from zero to 90% and cut runner cost by 60%.',
     },
     {
-        title: 'Teaching Assistant',
+        title: 'Grader and Teaching Assistant',
         employer: 'Rochester Institute of Technology',
-        when: 'Aug 2025 to Dec 2025',
-        text: 'I helped teach and grade Intro to Software Engineering (SWEN 261), and led cross-section workshops on object-oriented programming, software design, and the Angular framework.',
+        when: 'Aug 2025 to Dec 2026',
+        text: 'I graded weekly assignments and wrote feedback for 35 students in Intro to CS Theory (CSCI 262). Before that I helped teach a class of 40 in Intro to Software Engineering (SWEN 261), and ran workshops on Spring Boot, Angular, and Agile.',
     },
     {
-        title: 'Co-founder',
+        title: 'Co-founder and Lead Developer',
         employer: 'Insidyr Technologies',
         when: 'Jan 2025 to present',
         text: "We're building a zero-commission trading platform on Discord and the web, with Alpaca for brokerage and Stripe for payments. The backend runs on Cloudflare (Workers, Queues, and Hyperdrive), plus an Elixir/OTP service that handles live trade updates over WebSockets.",
@@ -89,7 +89,7 @@ export const PERSONAL: Project[] = [
         langs: 'TypeScript',
         star: true,
         links: [{ href: 'https://status.jomity.net', label: 'Status' }],
-        text: "I've spent countless hours on my Linux server, running since 2021. It hosts this site, web services, APIs and game servers for a few thousand visitors a month. These days it's a KVM VPS in Miami with 8 vCPUs, 16 GiB of RAM and 238 GiB of NVMe, and every app is its own Docker container, deployed straight from GitHub, behind Cloudflare and NGINX.",
+        text: "I've spent countless hours on my Linux server, running since 2021. It hosts this site, web services, APIs and game servers for over 5,000 visitors a month. These days it's a KVM VPS in Miami with 8 vCPUs, 16 GiB of RAM and 238 GiB of NVMe, and every app is its own Docker container, deployed straight from GitHub, behind Cloudflare and NGINX.",
     },
     {
         name: 'Market Maker',
@@ -130,7 +130,7 @@ export const SCHOOL: Project[] = [
         langs: 'C#',
         star: true,
         links: [{ href: 'https://jomity.itch.io/armadahex', label: 'Play' }, { href: 'https://armadahex.blogspot.com', label: 'Dev blog' }],
-        text: 'An online multiplayer spinoff of Battleship, with Advanced Mission rules and hexagonal tiles. It was our New Media capstone at FLCC while I was dual enrolled, and I led the team of 7 building it in Unity, with Photon networking, our own auth server, matchmaking and chat. Quadtree LODs cut load times by over 80%, so it runs right in the browser.',
+        text: 'An online multiplayer spinoff of Battleship, with Advanced Mission rules and hexagonal tiles. It was our New Media capstone at FLCC while I was dual enrolled, and I led the team of 7 building it in Unity, with Photon networking, our own auth server, matchmaking and chat. Quadtree LODs cut load times by over 65%, so it runs right in the browser.',
     },
     {
         name: 'Secure Messenger',
