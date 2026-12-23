@@ -121,7 +121,7 @@ function Layout() {
                             {t.courses.map(([code, name, honors, grade, credits, important]) => 
                                 <li key={code}>
                                     <span className="dim">[{code}]</span> {honors ? 'Honors ' : ''}{name}
-                                    {grade !== null && <span className="dim grade"> ({grade}%)</span>}
+                                    {grade !== null && <span className="dim grade"> ({typeof grade === 'number' ? `${grade}%` : grade})</span>}
                                 </li>
                             )}
                         </ul>
