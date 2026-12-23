@@ -1,0 +1,5 @@
+# Renew Expires every year (RFC 9116)
+Contact: mailto:contact@jomity.net
+Expires: 2027-12-01T00:00:00Z
+Preferred-Languages: en
+Canonical: https://jomity.net/.well-known/security.txt
