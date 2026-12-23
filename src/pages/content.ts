@@ -69,7 +69,7 @@ export const JOBS: Job[] = [
         title: 'Co-founder and Lead Developer',
         employer: 'Insidyr Technologies',
         when: 'Jan 2025 to present',
-        text: "We're building a zero-commission trading platform on Discord and the web, with Alpaca for brokerage and Stripe for payments. The backend runs on Cloudflare (Workers, Queues, and Hyperdrive), plus an Elixir/OTP service that handles live trade updates over WebSockets.",
+        text: "We're building a zero-commission trading platform on Discord and the web, with Alpaca for brokerage and Stripe for payments. The backend runs on Cloudflare (Workers, Queues, and Hyperdrive).",
     },
     {
         title: 'Peer Tutor',
@@ -160,7 +160,7 @@ export const SCHOOL: Project[] = [
 
 export interface Term {
     term: string;
-    courses: [string, string, boolean, number | null, number, boolean][];    // code, name, honors, grade (percent, null while in progress), credits, important
+    courses: [string, string, boolean, number | string | null, number, boolean][];    // code, name, honors, grade (percent, or text shown as is, null while in progress), credits, important
 }
 
 /** CS and math courses at RIT by semester, newest first (gen eds left out). */
@@ -168,10 +168,10 @@ export const COURSES: Term[] = [
     {
         term: 'Fall 2026',
         courses: [
-            ['CSCI 264', 'Analysis of Algorithms', true, 100, 3, true],
-            ['CSCI 351', 'Data Communications and Networks', false, 96.69, 3, false],
-            ['MATH 351', 'Graph Theory', false, 94.59, 3, false],
-            ['MATH 441', 'Abstract Algebra I', false, 93.69, 3, false],
+            ['CSCI 264', 'Analysis of Algorithms', true, 95.17, 3, true],
+            ['CSCI 351', 'Data Communications and Networks', false, 100, 3, false],
+            ['MATH 351', 'Graph Theory', false, 95.84, 3, false],
+            ['MATH 441', 'Abstract Algebra I', false, '81.11%, A', 3, false],
         ],
     },
     {
