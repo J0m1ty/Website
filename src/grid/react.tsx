@@ -104,7 +104,8 @@ export function GridRoot({ children, boot = true }: { children: ReactNode; boot?
                 } as CSSProperties : undefined}
             >
                 <div className="grid-canvas-clip" aria-hidden>
-                    <canvas ref={canvasRef} className="grid-canvas" />
+                    {/* Hidden until placed: moving the empty canvas counts as a layout shift. */}
+                    <canvas ref={canvasRef} className="grid-canvas" style={{ visibility: grid ? undefined : 'hidden' }} />
                 </div>
                 {grid && (
                     <GridContext.Provider value={grid}>
